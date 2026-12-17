@@ -1,0 +1,22 @@
+# Local EDI / healthcare data files (never commit PHI or payer/provider data)
+test-files/
+*.837
+*.835
+*.clm
+*.edi
+*.x12
+*.era
+
+# Local docs, PDFs, and exported reports
+docs/
+specs/
+*.pdf
+*.csv
+
+# Local viewer cache & temporary files
+cache/
+*.gz
+*.tmp
+*.log
+.DS_Store
+Thumbs.db
