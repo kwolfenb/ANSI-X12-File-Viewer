@@ -3501,6 +3501,14 @@ function New-X12ViewerForm {
     $form.Font = $fontRegular
     $form.AllowDrop = $true
     $form.BackColor = [System.Drawing.Color]::White
+    try {
+        $appIconPath = Join-Path (Split-Path -Parent $PSScriptRoot) 'assets\app.ico'
+        if (Test-Path -LiteralPath $appIconPath) {
+            $form.Icon = [System.Drawing.Icon]::new($appIconPath)
+        }
+    } catch {
+        # Best-effort icon load
+    }
 
     #region Top Header Bar (with Right-Docked FlowLayoutPanel for DPI-safe buttons)
     $pnlHeader = [System.Windows.Forms.Panel]::new()

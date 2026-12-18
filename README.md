@@ -20,15 +20,19 @@ Built in **100% pure Windows PowerShell 5.1 + Windows Forms + built-in .NET Fram
 - Windows 10 / 11
 - Windows PowerShell 5.1 (built into Windows)
 
-## Quick Start
+## Quick Start & Distributing to Coworkers
 
-Double-click `Launch-Viewer.cmd`, or run from PowerShell:
+1. Place this folder anywhere (local drive, OneDrive, or a shared network drive).
+2. Double-click **`Install-Shortcut.cmd`** once (no admin rights required). This unblocks downloaded scripts and creates an **`ANSI X12 Viewer`** Desktop shortcut with a custom icon pointing back to this folder.
+3. Move or pin that shortcut anywhere (Desktop, Taskbar, Start Menu, or another folder) — or drag and drop 837P/835 files directly onto the icon. *(If you ever move the app folder itself, just run `Install-Shortcut.cmd` again.)*
+
+You can also launch directly via `Launch-Viewer.cmd` or PowerShell:
 
 ```powershell
 .\Start-Viewer.ps1
 ```
 
-You can also pass one or more file or folder paths directly:
+Or pass one or more file or folder paths directly:
 
 ```powershell
 .\Start-Viewer.ps1 "C:\path\to\file1.837" "C:\path\to\file2.835"
@@ -36,7 +40,9 @@ You can also pass one or more file or folder paths directly:
 
 ## Project Structure
 
+- `Install-Shortcut.cmd` / `Install-Shortcut.ps1` — One-click Desktop shortcut creator & script unblocker (no admin rights)
 - `Launch-Viewer.cmd` / `Start-Viewer.ps1` — STA-mode desktop launcher
+- `assets/app.ico` — Multi-resolution application icon for Desktop shortcut, Taskbar, and window title bar
 - `src/X12.Core.ps1` — Delimiter detection, streaming segment reader, envelope validation, and X12 code lookups
 - `src/X12.Cache.ps1` — Local GZip index/segment cache and unified in-memory session store
 - `src/X12.837P.ps1` — Two-tier 837P indexer (Tier 1) and on-demand full claim parser (Tier 2)
