@@ -1307,6 +1307,18 @@ function New-X12Cms1500Form {
     $form.Font = $fontRegular
     $form.BackColor = $clrSlate200
     $form.KeyPreview = $true
+    try {
+        $appIconPath = Join-Path (Split-Path -Parent $PSScriptRoot) 'assets\app.ico'
+        if (Test-Path -LiteralPath $appIconPath) {
+            $icoBytes = [System.IO.File]::ReadAllBytes($appIconPath)
+            $icoMs    = [System.IO.MemoryStream]::new($icoBytes)
+            try {
+                $form.Icon = [System.Drawing.Icon]::new($icoMs)
+            } finally {
+                $icoMs.Dispose()
+            }
+        }
+    } catch { }
     #endregion
 
     #region Top Action Toolbar (Navy/Slate 800, Height 54)

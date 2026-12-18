@@ -1255,6 +1255,18 @@ function New-X12EobForm {
     $form.Font = $fontRegular
     $form.BackColor = $clrSlate50
     $form.KeyPreview = $true
+    try {
+        $appIconPath = Join-Path (Split-Path -Parent $PSScriptRoot) 'assets\app.ico'
+        if (Test-Path -LiteralPath $appIconPath) {
+            $icoBytes = [System.IO.File]::ReadAllBytes($appIconPath)
+            $icoMs    = [System.IO.MemoryStream]::new($icoBytes)
+            try {
+                $form.Icon = [System.Drawing.Icon]::new($icoMs)
+            } finally {
+                $icoMs.Dispose()
+            }
+        }
+    } catch { }
     #endregion
 
     #region 2. Top Header Bar (pnlEobHeader, Height 56, Slate 800 #1E293B)

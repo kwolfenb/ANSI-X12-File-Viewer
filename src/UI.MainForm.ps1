@@ -875,6 +875,9 @@ function Invoke-X12ViewerTogglePopOut {
     $popForm.StartPosition = [System.Windows.Forms.FormStartPosition]::CenterParent
     $popForm.Font = $Ctx.FontRegular
     $popForm.BackColor = [System.Drawing.Color]::White
+    if ($null -ne $Ctx.Form -and $null -ne $Ctx.Form.Icon) {
+        try { $popForm.Icon = $Ctx.Form.Icon } catch { }
+    }
     $popForm.Tag = $Ctx
 
     $split.Panel2.Controls.Remove($hostPanel)
@@ -1599,6 +1602,9 @@ function Invoke-X12ViewerTogglePopOut835 {
     $popForm.StartPosition = [System.Windows.Forms.FormStartPosition]::CenterParent
     $popForm.Font = $Ctx.FontRegular
     $popForm.BackColor = [System.Drawing.Color]::White
+    if ($null -ne $Ctx.Form -and $null -ne $Ctx.Form.Icon) {
+        try { $popForm.Icon = $Ctx.Form.Icon } catch { }
+    }
     $popForm.Tag = $Ctx
 
     $split.Panel2.Controls.Remove($hostPanel)
@@ -3501,10 +3507,17 @@ function New-X12ViewerForm {
     $form.Font = $fontRegular
     $form.AllowDrop = $true
     $form.BackColor = [System.Drawing.Color]::White
+    $assetsDir = Join-Path (Split-Path -Parent $PSScriptRoot) 'assets'
     try {
-        $appIconPath = Join-Path (Split-Path -Parent $PSScriptRoot) 'assets\app.ico'
+        $appIconPath = Join-Path $assetsDir 'app.ico'
         if (Test-Path -LiteralPath $appIconPath) {
-            $form.Icon = [System.Drawing.Icon]::new($appIconPath)
+            $icoBytes = [System.IO.File]::ReadAllBytes($appIconPath)
+            $icoMs    = [System.IO.MemoryStream]::new($icoBytes)
+            try {
+                $form.Icon = [System.Drawing.Icon]::new($icoMs)
+            } finally {
+                $icoMs.Dispose()
+            }
         }
     } catch {
         # Best-effort icon load
@@ -3521,21 +3534,55 @@ function New-X12ViewerForm {
     $pnlTitleBlock.Dock = [System.Windows.Forms.DockStyle]::Fill
     $pnlTitleBlock.BackColor = $clrHeaderBg
 
+    $picHeaderLogo = $null
+    $titleOffsetX  = 0
+    try {
+        $logoPngPath = Join-Path $assetsDir 'app-icon.png'
+        if (Test-Path -LiteralPath $logoPngPath) {
+            $pngBytes = [System.IO.File]::ReadAllBytes($logoPngPath)
+            $pngMs    = [System.IO.MemoryStream]::new($pngBytes)
+            try {
+                $rawBmp = [System.Drawing.Bitmap]::new($pngMs)
+                try {
+                    $logoBmp = [System.Drawing.Bitmap]::new($rawBmp)
+                } finally {
+                    $rawBmp.Dispose()
+                }
+            } finally {
+                $pngMs.Dispose()
+            }
+            $picHeaderLogo = [System.Windows.Forms.PictureBox]::new()
+            $picHeaderLogo.Image     = $logoBmp
+            $picHeaderLogo.SizeMode  = [System.Windows.Forms.PictureBoxSizeMode]::Zoom
+            $picHeaderLogo.BackColor = [System.Drawing.Color]::Transparent
+            $picHeaderLogo.Size      = [System.Drawing.Size]::new(38, 38)
+            $picHeaderLogo.Location  = [System.Drawing.Point]::new(0, 1)
+            $titleOffsetX = 46
+        }
+    } catch {
+        $picHeaderLogo = $null
+        $titleOffsetX  = 0
+    }
+
     $lblTitle = [System.Windows.Forms.Label]::new()
     $lblTitle.Text = 'ANSI X12 837P / 835 Claim & Remittance Viewer'
     $lblTitle.Font = $fontTitle
     $lblTitle.ForeColor = $clrHeaderFg
     $lblTitle.AutoSize = $true
-    $lblTitle.Location = [System.Drawing.Point]::new(0, 0)
+    $lblTitle.Location = [System.Drawing.Point]::new($titleOffsetX, 0)
 
     $lblHint = [System.Windows.Forms.Label]::new()
     $lblHint.Text = 'Drag & drop one or more 837P / 835 files anywhere on this window (read-only; cached locally for instant reload)'
     $lblHint.Font = $fontSubTitle
     $lblHint.ForeColor = [System.Drawing.Color]::FromArgb(203, 213, 225)
     $lblHint.AutoSize = $true
-    $lblHint.Location = [System.Drawing.Point]::new(1, 22)
+    $lblHint.Location = [System.Drawing.Point]::new(($titleOffsetX + 1), 22)
 
-    $pnlTitleBlock.Controls.AddRange(@($lblTitle, $lblHint))
+    if ($null -ne $picHeaderLogo) {
+        $pnlTitleBlock.Controls.AddRange(@($picHeaderLogo, $lblTitle, $lblHint))
+    } else {
+        $pnlTitleBlock.Controls.AddRange(@($lblTitle, $lblHint))
+    }
 
     $flpHeaderBtns = [System.Windows.Forms.FlowLayoutPanel]::new()
     $flpHeaderBtns.Dock = [System.Windows.Forms.DockStyle]::Right

@@ -45,7 +45,7 @@ if (-not (Test-Path -LiteralPath $startScript)) {
 # 1. Remove Windows Mark-of-the-Web (Zone.Identifier) from downloaded scripts/assets
 $unblockedCount = 0
 $filesToUnblock = @(Get-ChildItem -LiteralPath $appDir -Recurse -File -ErrorAction SilentlyContinue |
-    Where-Object { $_.Extension -in @('.ps1', '.cmd', '.ico') })
+    Where-Object { $_.Extension -in @('.ps1', '.cmd', '.ico', '.png') })
 foreach ($f in $filesToUnblock) {
     try {
         Unblock-File -LiteralPath $f.FullName -ErrorAction SilentlyContinue
