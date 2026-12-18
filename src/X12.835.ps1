@@ -237,14 +237,18 @@ function Parse-X12835RefSparse {
         [AllowEmptyString()]
         [string[]]$Parts
     )
-    $q = (Get-X12Element $Parts 1).Trim()
-    $v = (Get-X12Element $Parts 2).Trim()
+    $plen = if ($null -ne $Parts) { $Parts.Length } else { 0 }
+    $q = if ($plen -gt 1) { $Parts[1].Trim() } else { '' }
+    $v = if ($plen -gt 2) { $Parts[2].Trim() } else { '' }
     $o = [ordered]@{
         Qualifier = $q
-        Label     = (Get-X12RefLabel $q)
+        Label     = $(if ($script:X12RefQualifierMap.ContainsKey($q)) { $script:X12RefQualifierMap[$q] } else { $q })
         Value     = $v
     }
-    Set-X12835SparseProp $o 'Description' (Get-X12Element $Parts 3).Trim()
+    if ($plen -gt 3 -and $Parts[3].Length -gt 0) {
+        $d = $Parts[3].Trim()
+        if ($d.Length -gt 0) { $o['Description'] = $d }
+    }
     return $o
 }
 
@@ -255,14 +259,17 @@ function Parse-X12835DtmSparse {
         [AllowEmptyString()]
         [string[]]$Parts
     )
-    $q = (Get-X12Element $Parts 1).Trim()
-    $v = (Get-X12Element $Parts 2).Trim()
+    $plen = if ($null -ne $Parts) { $Parts.Length } else { 0 }
+    $q = if ($plen -gt 1) { $Parts[1].Trim() } else { '' }
+    $v = if ($plen -gt 2) { $Parts[2].Trim() } else { '' }
+    $fmt = if ($v.Length -eq 8) { "$($v.Substring(4,2))/$($v.Substring(6,2))/$($v.Substring(0,4))" } else { $v }
+    $iso = if ($v.Length -eq 8) { "$($v.Substring(0,4))-$($v.Substring(4,2))-$($v.Substring(6,2))" } else { $v }
     return [ordered]@{
         Qualifier = $q
-        Label     = (Get-X12DtpLabel $q)
+        Label     = $(if ($script:X12DtpQualifierMap.ContainsKey($q)) { $script:X12DtpQualifierMap[$q] } else { $q })
         RawValue  = $v
-        Formatted = (ConvertFrom-X12Date -Value $v)
-        IsoDate   = (ConvertTo-X12IsoDate -Value $v)
+        Formatted = $fmt
+        IsoDate   = $iso
     }
 }
 
@@ -273,12 +280,15 @@ function Parse-X12835AmtSparse {
         [AllowEmptyString()]
         [string[]]$Parts
     )
-    $q = (Get-X12Element $Parts 1).Trim()
-    $v = (Get-X12Element $Parts 2).Trim()
+    $plen = if ($null -ne $Parts) { $Parts.Length } else { 0 }
+    $q = if ($plen -gt 1) { $Parts[1].Trim() } else { '' }
+    $v = if ($plen -gt 2) { $Parts[2].Trim() } else { '' }
+    $amt = [decimal]0
+    if ($v.Length -gt 0) { [void][decimal]::TryParse($v, [System.Globalization.NumberStyles]::Float, [System.Globalization.CultureInfo]::InvariantCulture, [ref]$amt) }
     return [ordered]@{
         Qualifier = $q
-        Label     = (Get-X12AmtLabel $q)
-        Amount    = (ConvertFrom-X12Decimal $v)
+        Label     = $(if ($script:X12AmtQualifierMap.ContainsKey($q)) { $script:X12AmtQualifierMap[$q] } else { $q })
+        Amount    = $amt
         RawAmount = $v
     }
 }
@@ -290,12 +300,15 @@ function Parse-X12835QtySparse {
         [AllowEmptyString()]
         [string[]]$Parts
     )
-    $q = (Get-X12Element $Parts 1).Trim()
-    $v = (Get-X12Element $Parts 2).Trim()
+    $plen = if ($null -ne $Parts) { $Parts.Length } else { 0 }
+    $q = if ($plen -gt 1) { $Parts[1].Trim() } else { '' }
+    $v = if ($plen -gt 2) { $Parts[2].Trim() } else { '' }
+    $qty = [decimal]0
+    if ($v.Length -gt 0) { [void][decimal]::TryParse($v, [System.Globalization.NumberStyles]::Float, [System.Globalization.CultureInfo]::InvariantCulture, [ref]$qty) }
     return [ordered]@{
         Qualifier   = $q
-        Label       = (Get-X12QtyQualifierLabel $q)
-        Quantity    = (ConvertFrom-X12Decimal $v)
+        Label       = $(if ($script:X12QtyQualifierMap.ContainsKey($q)) { $script:X12QtyQualifierMap[$q] } else { $q })
+        Quantity    = $qty
         RawQuantity = $v
     }
 }
@@ -307,26 +320,32 @@ function Parse-X12835CasSparse {
         [AllowEmptyString()]
         [string[]]$Parts
     )
-    $grp = (Get-X12Element $Parts 1).Trim()
-    $grpLabel = Get-X12CasGroupLabel $grp
+    $plen = if ($null -ne $Parts) { $Parts.Length } else { 0 }
+    $grp = if ($plen -gt 1) { $Parts[1].Trim() } else { '' }
+    $grpLabel = if ($script:X12CasGroupMap.ContainsKey($grp)) { $script:X12CasGroupMap[$grp] } else { $grp }
+    $invC = [System.Globalization.CultureInfo]::InvariantCulture
+    $nSty = [System.Globalization.NumberStyles]::Float
+    $carcMap = $script:X12CarcMap
     $items = [System.Collections.Generic.List[object]]::new()
 
     # Up to 6 (Reason, Amount, Quantity) triplets: (2,3,4), (5,6,7), (8,9,10), (11,12,13), (14,15,16), (17,18,19)
-    for ($idx = 2; $idx -lt $Parts.Length; $idx += 3) {
-        $reason = (Get-X12Element $Parts $idx).Trim()
-        $amtRaw = (Get-X12Element $Parts ($idx + 1)).Trim()
-        $qtyRaw = (Get-X12Element $Parts ($idx + 2)).Trim()
-        if ([string]::IsNullOrWhiteSpace($reason) -and [string]::IsNullOrWhiteSpace($amtRaw)) { continue }
+    for ($idx = 2; $idx -lt $plen; $idx += 3) {
+        $reason = $Parts[$idx].Trim()
+        $amtRaw = if (($idx + 1) -lt $plen) { $Parts[$idx + 1].Trim() } else { '' }
+        $qtyRaw = if (($idx + 2) -lt $plen) { $Parts[$idx + 2].Trim() } else { '' }
+        if ($reason.Length -eq 0 -and $amtRaw.Length -eq 0) { continue }
 
-        $desc = Get-X12CarcDescription $reason
+        $desc = if ($carcMap.ContainsKey($reason)) { $carcMap[$reason] } else { '' }
+        $amt  = [decimal]0
+        if ($amtRaw.Length -gt 0) { [void][decimal]::TryParse($amtRaw, $nSty, $invC, [ref]$amt) }
         $adj = [ordered]@{
             GroupCode   = $grp
             GroupLabel  = $grpLabel
             ReasonCode  = $reason
             Description = $desc
-            Amount      = (ConvertFrom-X12Decimal $amtRaw)
+            Amount      = $amt
         }
-        Set-X12835SparseProp $adj 'Quantity' $qtyRaw
+        if ($qtyRaw.Length -gt 0) { $adj['Quantity'] = $qtyRaw }
         $items.Add($adj)
     }
     return $items.ToArray()
@@ -402,14 +421,16 @@ function Parse-X12835SvcComposite {
         }
     }
     $sub  = $Composite.Split($ComponentSeparator)
-    $qual = (Get-X12Element $sub 0).Trim()
-    $code = (Get-X12Element $sub 1).Trim()
+    $slen = $sub.Length
+    $qual = if ($slen -gt 0) { $sub[0].Trim() } else { '' }
+    $code = if ($slen -gt 1) { $sub[1].Trim() } else { '' }
     $mods = [System.Collections.Generic.List[string]]::new()
-    for ($m = 2; $m -le 5; $m++) {
-        $mv = (Get-X12Element $sub $m).Trim()
-        if ($mv) { $mods.Add($mv) }
+    $mLim = [Math]::Min(5, $slen - 1)
+    for ($m = 2; $m -le $mLim; $m++) {
+        $mv = $sub[$m].Trim()
+        if ($mv.Length -gt 0) { $mods.Add($mv) }
     }
-    $desc = (Get-X12Element $sub 6).Trim()
+    $desc = if ($slen -gt 6) { $sub[6].Trim() } else { '' }
     return [ordered]@{
         Qualifier   = $qual
         Code        = $code
@@ -1591,11 +1612,15 @@ function ConvertFrom-X12835ClaimDetail {
         [AllowEmptyString()]
         [string[]]$Segments,
         [Parameter(Mandatory)]
-        [PSCustomObject]$Delimiters
+        [PSCustomObject]$Delimiters,
+        [switch]$SkipCheckPlbs
     )
 
     $es = $Delimiters.ElementSeparator[0]
     $cs = $Delimiters.ComponentSeparator[0]
+
+    $plbS = if ($SkipCheckPlbs) { -1 } else { $ClaimSummary.PlbStartSeg }
+    $plbE = if ($SkipCheckPlbs) { -1 } else { $ClaimSummary.PlbEndSeg }
 
     $hdr = Parse-X12835HeaderAndPlbSlice `
         -Segments       $Segments `
@@ -1604,8 +1629,8 @@ function ConvertFrom-X12835ClaimDetail {
         -GsSegIdx       $ClaimSummary.GsSegIdx `
         -HeaderStartSeg $ClaimSummary.HeaderStartSeg `
         -HeaderEndSeg   $ClaimSummary.HeaderEndSeg `
-        -PlbStartSeg    $ClaimSummary.PlbStartSeg `
-        -PlbEndSeg      $ClaimSummary.PlbEndSeg
+        -PlbStartSeg    $plbS `
+        -PlbEndSeg      $plbE
 
     $contextSegs = [System.Collections.Generic.List[string]]::new()
     if ($ClaimSummary.IsaSegIdx -ge 0 -and $ClaimSummary.IsaSegIdx -lt $Segments.Length) {

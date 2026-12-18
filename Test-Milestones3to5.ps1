@@ -487,7 +487,39 @@ try {
             break
         }
     }
-    Assert-Check '835 Check View TRC00000002 shows all 346 check-level PLBs & BALANCED math' ($ctx1.CheckView835.PlbGrid.Rows.Count -eq 346 -and $ctx1.CheckView835.MathLabel.Text -match 'BALANCED') "PlbRows=$($ctx1.CheckView835.PlbGrid.Rows.Count)"
+    Assert-Check '835 Check View TRC00000002 shows all 346 check-level PLBs & BALANCED math' ($ctx1.CheckView835.PlbGrid.VirtualMode -eq $true -and $ctx1.CheckView835.PlbGrid.RowCount -eq 346 -and (-not [string]::IsNullOrWhiteSpace([string]$ctx1.CheckView835.PlbGrid.Rows[0].Cells['Reason'].Value)) -and $ctx1.CheckView835.MathLabel.Text -match 'BALANCED') "VirtualMode=$($ctx1.CheckView835.PlbGrid.VirtualMode), PlbRows=$($ctx1.CheckView835.PlbGrid.RowCount), Row0Reason=$($ctx1.CheckView835.PlbGrid.Rows[0].Cells['Reason'].Value)"
+
+    # Verify GZip TSV cache files, fast duplicate-file skip (<100 ms), LRU SegmentCache cap (<=6), and 837P <-> 835 cross-jump
+    $tsvCacheFiles = @(Get-ChildItem -LiteralPath $tempCache -Filter '*.index.tsv.gz')
+    Assert-Check 'GZip TSV fast index format (.index.tsv.gz) written for all 8 files' ($tsvCacheFiles.Count -eq 8) "TsvFiles=$($tsvCacheFiles.Count)"
+
+    $swDupSkip = [System.Diagnostics.Stopwatch]::StartNew()
+    Invoke-X12ViewerImportFiles -Ctx $ctx1 -InputPaths @($allDeidFiles.FullName) -QuietDialogs -ForceAsync
+    $swDupSkip.Stop()
+    Assert-Check 'Fast duplicate-file pre-check skips all 8 already-cached files without spawning workers (<100 ms)' ($null -eq $ctx1.State.AsyncImportJob -and $swDupSkip.ElapsedMilliseconds -lt 100 -and $ctx1.StatusLabel.Text -match 'already loaded') ("Elapsed={0:N1} ms, Status='$($ctx1.StatusLabel.Text)'" -f $swDupSkip.Elapsed.TotalMilliseconds)
+
+    # Touch segments of all 8 loaded files to verify LRU SegmentCache cap stays <= MaxSegmentCacheFiles (6)
+    foreach ($fid in @($ctx1.State.Session.LoadedFiles.Keys)) {
+        [void](Get-X12SessionSegments -Session $ctx1.State.Session -FileId $fid)
+    }
+    $lruCapOk = ($ctx1.State.Session.SegmentCache.Count -le $ctx1.State.Session.MaxSegmentCacheFiles -and $ctx1.State.Session.SegmentCache.Count -eq 6)
+    # Re-access an evicted file to prove seamless on-demand reload from .segments.gz
+    $firstFid = @($ctx1.State.Session.LoadedFiles.Keys)[0]
+    $reloadedSegs = Get-X12SessionSegments -Session $ctx1.State.Session -FileId $firstFid
+    Assert-Check 'LRU SegmentCache caps RAM at 6 files and seamlessly reloads evicted files' ($lruCapOk -and $reloadedSegs.Length -gt 0 -and $ctx1.State.Session.SegmentCache.Count -eq 6) "CachedSegFiles=$($ctx1.State.Session.SegmentCache.Count)/$($ctx1.State.Session.MaxSegmentCacheFiles), ReloadedSegs=$($reloadedSegs.Length)"
+
+    # Test 837P <-> 835 Cross-Jump (using a synthetic InvoiceIndex link or any shared invoice)
+    $sample837ForJump = $ctx1.State.Session.Claims837P[0]
+    $sample835ForJump = $ctx1.State.Session.Claims835[0]
+    $origInv835 = $sample835ForJump.Invoice
+    $ctx1.State.Session.InvoiceIndex[$sample837ForJump.Invoice].Add($sample835ForJump)
+    try {
+        $xFound835 = @(Get-X12ViewerMatchingCounterparts -Session $ctx1.State.Session -Invoice $sample837ForJump.Invoice -TargetFileType '835')
+        $jumpOk = ($xFound835.Count -ge 1)
+        Assert-Check 'O(1) 837P <-> 835 counterpart lookup finds matching 835 payment via InvoiceIndex' $jumpOk "Invoice=$($sample837ForJump.Invoice), Matches=$($xFound835.Count)"
+    } finally {
+        [void]$ctx1.State.Session.InvoiceIndex[$sample837ForJump.Invoice].Remove($sample835ForJump)
+    }
     Invoke-X12ViewerSetCheckMode835 -Ctx $ctx1 -Mode 'X12'
     $chkX12Ok = ($ctx1.CheckView835.RawBox.Visible -eq $true -and $ctx1.CheckView835.RawBox.Text -match 'BPR\*' -and $ctx1.CheckView835.RawBox.Text -match 'PLB\*')
     Invoke-X12ViewerSetCheckMode835 -Ctx $ctx1 -Mode 'Details'

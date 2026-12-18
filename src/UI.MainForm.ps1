@@ -309,6 +309,89 @@ function Invoke-X12ViewerCopyGridRow {
     return $tsv
 }
 
+function Get-X12ViewerMatchingCounterparts {
+    param(
+        $Session,
+        [AllowNull()][AllowEmptyString()][string]$Invoice,
+        [Parameter(Mandatory)][ValidateSet('837P', '835')][string]$TargetFileType
+    )
+    if ($null -eq $Session -or [string]::IsNullOrWhiteSpace($Invoice)) { return @() }
+    $key = $Invoice.Trim()
+    if (-not $Session.InvoiceIndex.ContainsKey($key)) { return @() }
+    $hits = [System.Collections.Generic.List[object]]::new()
+    foreach ($item in $Session.InvoiceIndex[$key]) {
+        if ($null -eq $item) { continue }
+        $ft = [string](Get-SafeProp $item 'FileType' '837P')
+        if ([string]::Equals($ft, $TargetFileType, [System.StringComparison]::OrdinalIgnoreCase)) {
+            $hits.Add($item)
+        }
+    }
+    return $hits.ToArray()
+}
+
+function Invoke-X12ViewerJumpToMatching835 {
+    param(
+        [Parameter(Mandatory)]$Ctx,
+        [string]$Invoice = ''
+    )
+    $inv = if (-not [string]::IsNullOrWhiteSpace($Invoice)) { $Invoice.Trim() } elseif ($null -ne $Ctx.State.SelectedClaim) { [string]$Ctx.State.SelectedClaim.Invoice } else { '' }
+    if ([string]::IsNullOrWhiteSpace($inv)) { return $false }
+
+    $matches = @(Get-X12ViewerMatchingCounterparts -Session $Ctx.State.Session -Invoice $inv -TargetFileType '835')
+    if ($matches.Count -eq 0) {
+        $Ctx.StatusLabel.Text = "No matching 835 remittance loaded for Invoice $inv."
+        return $false
+    }
+
+    $Ctx.State.SuppressEvents = $true
+    try {
+        $Ctx.SearchBox835.Text = $inv
+        if ($Ctx.FileFilter835.Items.Count -gt 0)   { $Ctx.FileFilter835.SelectedIndex = 0 }
+        if ($Ctx.PayerFilter835.Items.Count -gt 0)  { $Ctx.PayerFilter835.SelectedIndex = 0 }
+        if ($Ctx.StatusFilter835.Items.Count -gt 0) { $Ctx.StatusFilter835.SelectedIndex = 0 }
+        Invoke-X12ViewerRefreshCheckDropdown835 -Ctx $Ctx
+        if ($Ctx.CheckFilter835.Items.Count -gt 0)  { $Ctx.CheckFilter835.SelectedIndex = 0 }
+    } finally {
+        $Ctx.State.SuppressEvents = $false
+    }
+
+    Invoke-X12ViewerSetView835 -Ctx $Ctx -View 'Invoice'
+    Invoke-X12ViewerApplyFilters835 -Ctx $Ctx
+    $Ctx.TabControl.SelectedTab = $Ctx.Tab835
+    $Ctx.StatusLabel.Text = "Jumped to $($matches.Count) matching 835 remittance(s) for Invoice $inv."
+    return $true
+}
+
+function Invoke-X12ViewerJumpToMatching837 {
+    param(
+        [Parameter(Mandatory)]$Ctx,
+        [string]$Invoice = ''
+    )
+    $inv = if (-not [string]::IsNullOrWhiteSpace($Invoice)) { $Invoice.Trim() } elseif ($null -ne $Ctx.State.SelectedClaim835) { [string]$Ctx.State.SelectedClaim835.Invoice } else { '' }
+    if ([string]::IsNullOrWhiteSpace($inv)) { return $false }
+
+    $matches = @(Get-X12ViewerMatchingCounterparts -Session $Ctx.State.Session -Invoice $inv -TargetFileType '837P')
+    if ($matches.Count -eq 0) {
+        $Ctx.StatusLabel.Text = "No matching 837P claim loaded for Invoice $inv."
+        return $false
+    }
+
+    $Ctx.State.SuppressEvents = $true
+    try {
+        $Ctx.SearchBox.Text = $inv
+        if ($Ctx.FileFilter.Items.Count -gt 0)  { $Ctx.FileFilter.SelectedIndex = 0 }
+        if ($Ctx.PayerFilter.Items.Count -gt 0) { $Ctx.PayerFilter.SelectedIndex = 0 }
+    } finally {
+        $Ctx.State.SuppressEvents = $false
+    }
+
+    Invoke-X12ViewerSetView837 -Ctx $Ctx -View 'Claim'
+    Invoke-X12ViewerApplyFilters -Ctx $Ctx
+    $Ctx.TabControl.SelectedTab = $Ctx.Tab837P
+    $Ctx.StatusLabel.Text = "Jumped to $($matches.Count) matching 837P claim(s) for Invoice $inv."
+    return $true
+}
+
 function Show-X12ViewerGridContextMenu {
     param(
         [Parameter(Mandatory)][System.Windows.Forms.DataGridView]$Grid,
@@ -405,6 +488,28 @@ function Show-X12ViewerGridContextMenu {
             })
         }
         [void]$cms.Items.Add($miOpen)
+
+        # Cross-Tab O(1) Counterpart Jump (837P <-> 835)
+        $targetFt = if ($GridKind -eq '837P') { '835' } else { '837P' }
+        $xMatches = @(Get-X12ViewerMatchingCounterparts -Session $Ctx.State.Session -Invoice $inv -TargetFileType $targetFt)
+        $miJump = [System.Windows.Forms.ToolStripMenuItem]::new()
+        $miJump.Tag = [PSCustomObject]@{ Ctx = $Ctx; Invoice = $inv; Target = $targetFt }
+        if ($GridKind -eq '837P') {
+            $miJump.Text = if ($xMatches.Count -gt 0) { "Jump to Matching 835 Payment ($($xMatches.Count))" } else { 'Jump to Matching 835 Payment (none loaded)' }
+        } else {
+            $miJump.Text = if ($xMatches.Count -gt 0) { "Jump to Matching 837P Claim ($($xMatches.Count))" } else { 'Jump to Matching 837P Claim (none loaded)' }
+        }
+        $miJump.Enabled = ($xMatches.Count -gt 0)
+        $miJump.add_Click({
+            param($sender, $e)
+            $d = $sender.Tag
+            if ($d.Target -eq '835') {
+                [void](Invoke-X12ViewerJumpToMatching835 -Ctx $d.Ctx -Invoice $d.Invoice)
+            } else {
+                [void](Invoke-X12ViewerJumpToMatching837 -Ctx $d.Ctx -Invoice $d.Invoice)
+            }
+        })
+        [void]$cms.Items.Add($miJump)
     }
 
     $screenPt = $Grid.PointToScreen($ClientPoint)
@@ -809,6 +914,7 @@ function Invoke-X12ViewerRenderPreview {
     if ($null -eq $detail -or $null -eq $summary) {
         $Ctx.PreviewTitle.Text = 'Select a claim above to inspect details'
         if ($null -ne $Ctx.BtnOpenCms1500) { $Ctx.BtnOpenCms1500.Enabled = $false }
+        if ($null -ne $Ctx.BtnJumpTo835)   { $Ctx.BtnJumpTo835.Visible   = $false }
         $Ctx.PreviewBox.Text = ''
         $refs.EmptyLabel.Visible = $true
         $Ctx.DetailStack837.Visible = $false
@@ -819,6 +925,15 @@ function Invoke-X12ViewerRenderPreview {
     }
 
     if ($null -ne $Ctx.BtnOpenCms1500) { $Ctx.BtnOpenCms1500.Enabled = $true }
+    if ($null -ne $Ctx.BtnJumpTo835) {
+        $m835 = @(Get-X12ViewerMatchingCounterparts -Session $state.Session -Invoice $summary.Invoice -TargetFileType '835')
+        if ($m835.Count -gt 0) {
+            $Ctx.BtnJumpTo835.Text    = "Jump to 835 ($($m835.Count))"
+            $Ctx.BtnJumpTo835.Visible = $true
+        } else {
+            $Ctx.BtnJumpTo835.Visible = $false
+        }
+    }
     $refs.EmptyLabel.Visible = $false
     $Ctx.DetailStack837.Visible = $true
 
@@ -1220,9 +1335,15 @@ function Invoke-X12ViewerApplyFilters {
 
     Invoke-X12ViewerApplySort -Ctx $Ctx
 
-    $dgv.RowCount = 0
-    $dgv.RowCount = $state.FilteredClaims.Count
-    $dgv.Invalidate()
+    $prevSuppress = $state.SuppressEvents
+    $state.SuppressEvents = $true
+    try {
+        $dgv.RowCount = 0
+        $dgv.RowCount = $state.FilteredClaims.Count
+        $dgv.Invalidate()
+    } finally {
+        $state.SuppressEvents = $prevSuppress
+    }
 
     Invoke-X12ViewerUpdateRemoveFileButton -Ctx $Ctx
     Invoke-X12ViewerUpdateTabTitles -Ctx $Ctx
@@ -1231,7 +1352,7 @@ function Invoke-X12ViewerApplyFilters {
     $totalLoaded = $claims.Count
     $fileCnt = 0
     foreach ($lf in $state.Session.LoadedFiles.Values) {
-        if ($null -ne $lf -and (Get-SafeProp $lf 'FileType' '837P') -eq '837P') { $fileCnt++ }
+        if ($null -ne $lf -and (Get-SafeProp $lf 'FileType' '837P') -ne '835') { $fileCnt++ }
     }
     $cacheKb = Get-X12ViewerCacheKb -CacheRoot $state.CacheRoot -FileType '837P' -Session $state.Session
 
@@ -1254,10 +1375,21 @@ function Invoke-X12ViewerApplyFilters {
     $Ctx.StatusLabel.Text = ("Filter updated in {0:N1} ms ({1:N0} claims shown)." -f $sw.Elapsed.TotalMilliseconds, $state.FilteredClaims.Count)
 
     if ($state.FilteredClaims.Count -gt 0) {
-        $dgv.ClearSelection()
-        $dgv.Rows[0].Selected = $true
-        $state.SelectedClaim = $null # Force fresh Tier 2 render for row 0
-        Invoke-X12ViewerLoadSelectedClaim -Ctx $Ctx
+        $row0 = $state.FilteredClaims[0]
+        $sameSelection = ($null -ne $state.SelectedClaim -and $null -ne $state.SelectedDetail -and
+            $state.SelectedClaim.FileId -eq $row0.FileId -and $state.SelectedClaim.ClaimIndex -eq $row0.ClaimIndex)
+        $prevSuppress2 = $state.SuppressEvents
+        $state.SuppressEvents = $true
+        try {
+            $dgv.ClearSelection()
+            $dgv.Rows[0].Selected = $true
+        } finally {
+            $state.SuppressEvents = $prevSuppress2
+        }
+        if (-not $sameSelection) {
+            $state.SelectedClaim = $null
+            Invoke-X12ViewerLoadSelectedClaim -Ctx $Ctx
+        }
     } else {
         $state.SelectedClaim = $null
         $state.SelectedDetail = $null
@@ -1759,9 +1891,15 @@ function Invoke-X12ViewerApplyFilters835 {
 
     Invoke-X12ViewerApplySort835 -Ctx $Ctx
 
-    $dgv.RowCount = 0
-    $dgv.RowCount = $state.FilteredClaims835.Count
-    $dgv.Invalidate()
+    $prevSuppress = $state.SuppressEvents
+    $state.SuppressEvents = $true
+    try {
+        $dgv.RowCount = 0
+        $dgv.RowCount = $state.FilteredClaims835.Count
+        $dgv.Invalidate()
+    } finally {
+        $state.SuppressEvents = $prevSuppress
+    }
 
     Invoke-X12ViewerUpdateRemoveFileButton -Ctx $Ctx
     Invoke-X12ViewerUpdateTabTitles -Ctx $Ctx
@@ -1815,10 +1953,21 @@ function Invoke-X12ViewerApplyFilters835 {
     }
 
     if ($state.FilteredClaims835.Count -gt 0) {
-        $dgv.ClearSelection()
-        $dgv.Rows[0].Selected = $true
-        $state.SelectedClaim835 = $null
-        Invoke-X12ViewerLoadSelectedClaim835 -Ctx $Ctx
+        $row0 = $state.FilteredClaims835[0]
+        $sameSel835 = ($null -ne $state.SelectedClaim835 -and $null -ne $state.SelectedDetail835 -and
+            $state.SelectedClaim835.FileId -eq $row0.FileId -and $state.SelectedClaim835.ClaimIndex -eq $row0.ClaimIndex)
+        $prevSuppress2 = $state.SuppressEvents
+        $state.SuppressEvents = $true
+        try {
+            $dgv.ClearSelection()
+            $dgv.Rows[0].Selected = $true
+        } finally {
+            $state.SuppressEvents = $prevSuppress2
+        }
+        if (-not $sameSel835) {
+            $state.SelectedClaim835 = $null
+            Invoke-X12ViewerLoadSelectedClaim835 -Ctx $Ctx
+        }
     } else {
         $state.SelectedClaim835  = $null
         $state.SelectedDetail835 = $null
@@ -1860,7 +2009,8 @@ function Invoke-X12ViewerLoadSelectedClaim835 {
     try {
         $segs     = Get-X12SessionSegments -Session $state.Session -FileId $claimSum.FileId
         $fileIdx  = $state.Session.LoadedFiles[$claimSum.FileId]
-        $detail   = ConvertFrom-X12835ClaimDetail -ClaimSummary $claimSum -Segments $segs -Delimiters $fileIdx.Delimiters
+        $skipPlbs = (-not [bool](Get-SafeProp $claimSum 'HasLinkedPlb' $false))
+        $detail   = ConvertFrom-X12835ClaimDetail -ClaimSummary $claimSum -Segments $segs -Delimiters $fileIdx.Delimiters -SkipCheckPlbs:$skipPlbs
         $checkSum = Get-X12ViewerCheckSummaryForClaim -Session $state.Session -ClaimSummary $claimSum
         $sw.Stop()
 
@@ -1890,6 +2040,7 @@ function Invoke-X12ViewerRenderPreview835 {
     if ($null -eq $detail -or $null -eq $summary) {
         $Ctx.PreviewTitle835.Text     = 'Select a remittance claim above to inspect EOB details'
         $Ctx.BtnOpenEob.Enabled       = $false
+        if ($null -ne $Ctx.BtnJumpTo837) { $Ctx.BtnJumpTo837.Visible = $false }
         $Ctx.PreviewBox835.Text       = ''
         $refs.EmptyLabel.Visible      = $true
         $Ctx.DetailStack835.Visible   = $false
@@ -1900,6 +2051,15 @@ function Invoke-X12ViewerRenderPreview835 {
     }
 
     $Ctx.BtnOpenEob.Enabled     = $true
+    if ($null -ne $Ctx.BtnJumpTo837) {
+        $m837 = @(Get-X12ViewerMatchingCounterparts -Session $state.Session -Invoice $summary.Invoice -TargetFileType '837P')
+        if ($m837.Count -gt 0) {
+            $Ctx.BtnJumpTo837.Text    = "Jump to 837P ($($m837.Count))"
+            $Ctx.BtnJumpTo837.Visible = $true
+        } else {
+            $Ctx.BtnJumpTo837.Visible = $false
+        }
+    }
     $refs.EmptyLabel.Visible    = $false
     $Ctx.DetailStack835.Visible = $true
 
@@ -2280,6 +2440,19 @@ function Invoke-X12ViewerImportFiles {
         }
     }
     if ($filesToLoad.Count -eq 0) { return }
+
+    # Fast O(1) duplicate pre-check: skip files already loaded in cache before spawning workers!
+    $alreadyCached = 0
+    if ($null -ne $state.Session -and $state.Session.LoadedFiles.Count -gt 0 -and (Get-Command -Name 'Get-X12UncachedFilePaths' -ErrorAction SilentlyContinue)) {
+        $dedup = Get-X12UncachedFilePaths -Session $state.Session -FilePaths $filesToLoad.ToArray() -CacheRoot $state.CacheRoot
+        $alreadyCached = [int]$dedup.SkippedCount
+        $filesToLoad.Clear()
+        foreach ($nf in @($dedup.NewFiles)) { $filesToLoad.Add($nf) }
+        if ($filesToLoad.Count -eq 0) {
+            $Ctx.StatusLabel.Text = "All $alreadyCached file(s) are already loaded in local cache (0 new files to parse)."
+            return
+        }
+    }
 
     # Use multi-core background RunspacePool for interactive UI imports (zero "Not Responding" freezes!)
     $useAsync = $ForceAsync -or ((-not $Synchronous) -and $Ctx.Form.Visible -and $Ctx.Form.Opacity -gt 0)
@@ -3640,6 +3813,18 @@ function New-X12ViewerForm {
     $flpPreviewBtns.FlowDirection = [System.Windows.Forms.FlowDirection]::LeftToRight
     $flpPreviewBtns.BackColor = $clrSubHeader
 
+    $btnJumpTo835 = [System.Windows.Forms.Button]::new()
+    $btnJumpTo835.Text = 'Jump to 835'
+    $btnJumpTo835.Size = [System.Drawing.Size]::new(116, 25)
+    $btnJumpTo835.Margin = [System.Windows.Forms.Padding]::new(0, 0, 8, 0)
+    $btnJumpTo835.BackColor = [System.Drawing.Color]::FromArgb(15, 118, 110) # Teal 700
+    $btnJumpTo835.ForeColor = [System.Drawing.Color]::White
+    $btnJumpTo835.FlatStyle = [System.Windows.Forms.FlatStyle]::Flat
+    $btnJumpTo835.FlatAppearance.BorderSize = 0
+    $btnJumpTo835.Font = $fontBold
+    $btnJumpTo835.Visible = $false
+    $toolTip.SetToolTip($btnJumpTo835, 'Jump to matching 835 remittance payment for this invoice')
+
     $btnOpenCms1500 = [System.Windows.Forms.Button]::new()
     $btnOpenCms1500.Text = 'Open CMS-1500 View'
     $btnOpenCms1500.Size = [System.Drawing.Size]::new(150, 25)
@@ -3679,7 +3864,7 @@ function New-X12ViewerForm {
     $btnPopOut.Font = $fontPopArrow
     $toolTip.SetToolTip($btnPopOut, 'Pop out pane into floating window')
 
-    $flpPreviewBtns.Controls.AddRange(@($btnOpenCms1500, $btnModeDetails, $btnModeX12, $btnPopOut))
+    $flpPreviewBtns.Controls.AddRange(@($btnJumpTo835, $btnOpenCms1500, $btnModeDetails, $btnModeX12, $btnPopOut))
     $pnlPreviewBar.Controls.Add($lblPreviewTitle)
     $pnlPreviewBar.Controls.Add($flpPreviewBtns)
 
@@ -3960,6 +4145,18 @@ function New-X12ViewerForm {
     $flpPreviewBtns835.FlowDirection = [System.Windows.Forms.FlowDirection]::LeftToRight
     $flpPreviewBtns835.BackColor = $clrSubHeader
 
+    $btnJumpTo837 = [System.Windows.Forms.Button]::new()
+    $btnJumpTo837.Text = 'Jump to 837P'
+    $btnJumpTo837.Size = [System.Drawing.Size]::new(122, 25)
+    $btnJumpTo837.Margin = [System.Windows.Forms.Padding]::new(0, 0, 8, 0)
+    $btnJumpTo837.BackColor = [System.Drawing.Color]::FromArgb(15, 118, 110) # Teal 700
+    $btnJumpTo837.ForeColor = [System.Drawing.Color]::White
+    $btnJumpTo837.FlatStyle = [System.Windows.Forms.FlatStyle]::Flat
+    $btnJumpTo837.FlatAppearance.BorderSize = 0
+    $btnJumpTo837.Font = $fontBold
+    $btnJumpTo837.Visible = $false
+    $toolTip.SetToolTip($btnJumpTo837, 'Jump to matching 837P claim for this invoice')
+
     $btnOpenEob = [System.Windows.Forms.Button]::new()
     $btnOpenEob.Text = 'Open EOB View'
     $btnOpenEob.Size = [System.Drawing.Size]::new(124, 25)
@@ -3999,7 +4196,7 @@ function New-X12ViewerForm {
     $btnPopOut835.Font = $fontPopArrow
     $toolTip.SetToolTip($btnPopOut835, 'Pop out pane into floating window')
 
-    $flpPreviewBtns835.Controls.AddRange(@($btnOpenEob, $btnModeDetails835, $btnModeX12835, $btnPopOut835))
+    $flpPreviewBtns835.Controls.AddRange(@($btnJumpTo837, $btnOpenEob, $btnModeDetails835, $btnModeX12835, $btnPopOut835))
     $pnlPreviewBar835.Controls.Add($lblPreviewTitle835)
     $pnlPreviewBar835.Controls.Add($flpPreviewBtns835)
 
@@ -4135,6 +4332,7 @@ function New-X12ViewerForm {
         PreviewHost           = $pnlPreviewHost
         SplitMain             = $splitMain
         BtnRemoveFile         = $btnRemoveFile
+        BtnJumpTo835          = $btnJumpTo835
         BtnOpenCms1500        = $btnOpenCms1500
         BtnModeDetails        = $btnModeDetails
         BtnModeX12            = $btnModeX12
@@ -4171,6 +4369,7 @@ function New-X12ViewerForm {
         PreviewBox835         = $rtbPreview835
         PreviewHost835        = $pnlPreviewHost835
         SplitMain835          = $splitMain835
+        BtnJumpTo837          = $btnJumpTo837
         BtnOpenEob            = $btnOpenEob
         BtnModeDetails835     = $btnModeDetails835
         BtnModeX12835         = $btnModeX12835
@@ -4193,12 +4392,12 @@ function New-X12ViewerForm {
         $txtSearch, $btnSearch837, $btnView837Claim, $btnView837File,
         $cboFileFilter, $cboPayerFilter, $btnResetFilters,
         $btnAddFiles, $btnRemoveFile, $btnClearCache, $btnExportCsv,
-        $btnOpenCms1500, $btnModeDetails, $btnModeX12, $btnPopOut,
+        $btnJumpTo835, $btnOpenCms1500, $btnModeDetails, $btnModeX12, $btnPopOut,
         $dgv835, $rtbPreview835, $pnlDetails835, $detailRefs835.LinesGrid,
         $detailRefs835.PlbHeaderButton, $detailRefs835.PlbGrid,
         $txtSearch835, $btnSearch835, $btnView835Invoice, $btnView835Check, $btnView835File,
         $cboFile835, $cboCheck835, $cboPayer835, $cboStatus835,
-        $btnReset835, $btnOpenEob, $btnModeDetails835, $btnModeX12835, $btnPopOut835,
+        $btnReset835, $btnJumpTo837, $btnOpenEob, $btnModeDetails835, $btnModeX12835, $btnPopOut835,
         $btnCancelWork, $importPollTimer, $restorePollTimer,
         $checkView835.Grid, $checkView835.ScrollPanel, $checkView835.PlbGrid,
         $checkView835.BtnViewInvoices, $checkView835.BtnModeDetails, $checkView835.BtnModeX12,
@@ -4361,13 +4560,13 @@ function New-X12ViewerForm {
         Invoke-X12ViewerApplySort -Ctx $cObj
         $sender.Invalidate()
         if ($cObj.State.FilteredClaims.Count -gt 0) {
-            $cObj.State.SelectedClaim = $null
             Invoke-X12ViewerLoadSelectedClaim -Ctx $cObj
         }
     })
 
     $dgv.add_SelectionChanged({
         param($sender, $e)
+        if ($sender.Tag.State.SuppressEvents) { return }
         Invoke-X12ViewerLoadSelectedClaim -Ctx $sender.Tag
     })
 
@@ -4502,6 +4701,10 @@ function New-X12ViewerForm {
         }
     })
 
+    $btnJumpTo835.add_Click({
+        param($sender, $e)
+        [void](Invoke-X12ViewerJumpToMatching835 -Ctx $sender.Tag)
+    })
     $btnOpenCms1500.add_Click({
         param($sender, $e)
         Invoke-X12ViewerOpenCms1500 -Ctx $sender.Tag
@@ -4613,13 +4816,13 @@ function New-X12ViewerForm {
         Invoke-X12ViewerApplySort835 -Ctx $cObj
         $sender.Invalidate()
         if ($cObj.State.FilteredClaims835.Count -gt 0) {
-            $cObj.State.SelectedClaim835 = $null
             Invoke-X12ViewerLoadSelectedClaim835 -Ctx $cObj
         }
     })
 
     $dgv835.add_SelectionChanged({
         param($sender, $e)
+        if ($sender.Tag.State.SuppressEvents) { return }
         Invoke-X12ViewerLoadSelectedClaim835 -Ctx $sender.Tag
     })
 
@@ -4737,7 +4940,29 @@ function New-X12ViewerForm {
         if ($cObj.State.View835 -eq 'Check') { Invoke-X12ViewerRefreshChecks835 -Ctx $cObj }
     })
 
-    # 835 Check View events (Selection, Column Sort, Mode Toggle, Drill-down to Invoices on This Check)
+    # 835 Check View events (Selection, VirtualMode PLB Grid, Column Sort, Mode Toggle, Drill-down)
+    $checkView835.PlbGrid.add_CellValueNeeded({
+        param($sender, $e)
+        $cObj = $sender.Tag
+        $items = @($cObj.CheckView835.PlbItems)
+        if ($e.RowIndex -lt 0 -or $e.RowIndex -ge $items.Count) { return }
+        $pi = $items[$e.RowIndex]
+        switch ($sender.Columns[$e.ColumnIndex].Name) {
+            'ProviderId'  { $e.Value = [string](Get-SafeProp $pi 'ProviderId' '') }
+            'FiscalDate'  { $e.Value = [string](Get-SafeProp $pi 'FiscalPeriodDate' '') }
+            'Reason'      { $e.Value = [string](Get-SafeProp $pi 'ReasonCode' '') }
+            'Description' {
+                $rc = [string](Get-SafeProp $pi 'ReasonCode' '')
+                $rl = [string](Get-SafeProp $pi 'ReasonLabel' '')
+                if ([string]::IsNullOrEmpty($rl) -and $rc -and (Get-Command -Name 'Get-X12PlbReasonLabel' -ErrorAction SilentlyContinue)) {
+                    $rl = Get-X12PlbReasonLabel $rc
+                }
+                $e.Value = $rl
+            }
+            'ReferenceId' { $e.Value = [string](Get-SafeProp $pi 'ReferenceId' '') }
+            'Amount'      { $e.Value = ("{0:C2}" -f [decimal](Get-SafeProp $pi 'Amount' 0)) }
+        }
+    })
     $checkView835.Grid.add_SelectionChanged({
         param($sender, $e)
         Invoke-X12ViewerLoadSelectedCheck835 -Ctx $sender.Tag
@@ -4858,6 +5083,10 @@ function New-X12ViewerForm {
         }
     })
 
+    $btnJumpTo837.add_Click({
+        param($sender, $e)
+        [void](Invoke-X12ViewerJumpToMatching837 -Ctx $sender.Tag)
+    })
     $btnOpenEob.add_Click({
         param($sender, $e)
         Invoke-X12ViewerOpenEob -Ctx $sender.Tag

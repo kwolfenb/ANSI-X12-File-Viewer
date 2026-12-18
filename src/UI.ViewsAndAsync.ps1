@@ -884,6 +884,7 @@ function New-X12ViewerCheckView835 {
     $lblNoPlb.Visible = $false
 
     $dgvPlb = New-X12ViewerDetailGrid -FontRegular $FontRegular -FontBold $FontBold
+    $dgvPlb.VirtualMode = $true
     $dgvPlb.Height = 140
     $plbCols = @(
         @{ Name = 'ProviderId';  Header = 'Provider ID';         Width = 115; Align = 'Left';   Fill = $false },
@@ -971,6 +972,7 @@ function New-X12ViewerCheckView835 {
         PlbHeaderLabel  = $lblPlbHdr
         NoPlbLabel      = $lblNoPlb
         PlbGrid         = $dgvPlb
+        PlbItems        = @()
     }
 }
 
@@ -1189,36 +1191,24 @@ function Invoke-X12ViewerLoadSelectedCheck835 {
             $cv.MathLabel.ForeColor = [System.Drawing.Color]::FromArgb(153, 27, 27)
         }
 
-        # Populate Check-Level PLB Grid
+        # Populate Check-Level PLB Grid via VirtualMode (instant even for 5,000+ PLBs!)
         $plbItems = @(if ($null -ne $detail) { Get-SafeProp $detail 'PlbAdjustments' @() })
+        $cv.PlbItems = $plbItems
         $cv.PlbHeaderLabel.Text = ("Check-Level Provider Adjustments / PLB ({0} item(s)  |  Net PLB: {1:C2})" -f $plbItems.Count, $sPlb)
         if ($plbItems.Count -gt 0) {
             $cv.PlbHeaderPanel.BackColor = [System.Drawing.Color]::FromArgb(254, 243, 199)
             $cv.PlbHeaderLabel.ForeColor = [System.Drawing.Color]::FromArgb(146, 64, 14)
             $cv.NoPlbLabel.Visible = $false
             $cv.PlbGrid.Visible    = $true
-            $cv.PlbGrid.Rows.Clear()
-            foreach ($pi in $plbItems) {
-                $rc = [string](Get-SafeProp $pi 'ReasonCode' '')
-                $rl = [string](Get-SafeProp $pi 'ReasonLabel' '')
-                if ([string]::IsNullOrEmpty($rl) -and $rc -and (Get-Command -Name 'Get-X12PlbReasonLabel' -ErrorAction SilentlyContinue)) {
-                    $rl = Get-X12PlbReasonLabel $rc
-                }
-                [void]$cv.PlbGrid.Rows.Add(
-                    [string](Get-SafeProp $pi 'ProviderId' ''),
-                    [string](Get-SafeProp $pi 'FiscalPeriodDate' ''),
-                    $rc,
-                    $rl,
-                    [string](Get-SafeProp $pi 'ReferenceId' ''),
-                    ("{0:C2}" -f [decimal](Get-SafeProp $pi 'Amount' 0))
-                )
-            }
-            $cv.PlbGrid.Height = [Math]::Min(240, [Math]::Max(76, 26 + ($cv.PlbGrid.Rows.Count * 24) + 18))
+            $cv.PlbGrid.RowCount   = 0
+            $cv.PlbGrid.RowCount   = $plbItems.Count
+            $cv.PlbGrid.Height     = [Math]::Min(240, [Math]::Max(76, 26 + ($plbItems.Count * 24) + 18))
+            $cv.PlbGrid.Invalidate()
             $cv.PlbGrid.ClearSelection()
         } else {
             $cv.PlbHeaderPanel.BackColor = [System.Drawing.Color]::FromArgb(241, 245, 249)
             $cv.PlbHeaderLabel.ForeColor = [System.Drawing.Color]::FromArgb(30, 41, 59)
-            $cv.PlbGrid.Rows.Clear()
+            $cv.PlbGrid.RowCount   = 0
             $cv.PlbGrid.Visible    = $false
             $cv.NoPlbLabel.Visible = $true
         }

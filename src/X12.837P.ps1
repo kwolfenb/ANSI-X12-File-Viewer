@@ -33,25 +33,38 @@ function Parse-X12Nm1Sparse {
         [string[]]$Parts,
         [string]$LoopName
     )
+    $plen = if ($null -ne $Parts) { $Parts.Length } else { 0 }
     $o = [ordered]@{}
-    Set-SparseProp $o 'Loop'             $LoopName
-    Set-SparseProp $o 'EntityCode'       (Get-X12Element $Parts 1)
-    Set-SparseProp $o 'EntityType'       (Get-X12Element $Parts 2)
-    Set-SparseProp $o 'LastOrOrgName'    (Get-X12Element $Parts 3)
-    Set-SparseProp $o 'FirstName'        (Get-X12Element $Parts 4)
-    Set-SparseProp $o 'MiddleName'       (Get-X12Element $Parts 5)
-    Set-SparseProp $o 'NamePrefix'       (Get-X12Element $Parts 6)
-    Set-SparseProp $o 'NameSuffix'       (Get-X12Element $Parts 7)
-    Set-SparseProp $o 'IdQualifier'      (Get-X12Element $Parts 8)
-    Set-SparseProp $o 'Id'               (Get-X12Element $Parts 9)
+    if ($LoopName -and $LoopName.Trim().Length -gt 0) { $o['Loop'] = $LoopName }
+    $ec = if ($plen -gt 1) { $Parts[1].Trim() } else { '' }
+    $et = if ($plen -gt 2) { $Parts[2].Trim() } else { '' }
+    $lo = if ($plen -gt 3) { $Parts[3].Trim() } else { '' }
+    $fi = if ($plen -gt 4) { $Parts[4].Trim() } else { '' }
+    $mi = if ($plen -gt 5) { $Parts[5].Trim() } else { '' }
+    $pr = if ($plen -gt 6) { $Parts[6].Trim() } else { '' }
+    $su = if ($plen -gt 7) { $Parts[7].Trim() } else { '' }
+    $iq = if ($plen -gt 8) { $Parts[8].Trim() } else { '' }
+    $id = if ($plen -gt 9) { $Parts[9].Trim() } else { '' }
 
-    $formatted = Format-X12Name `
-        -LastOrOrg  (Get-X12Element $Parts 3) `
-        -First      (Get-X12Element $Parts 4) `
-        -Middle     (Get-X12Element $Parts 5) `
-        -Suffix     (Get-X12Element $Parts 7) `
-        -EntityType (Get-X12Element $Parts 2)
-    Set-SparseProp $o 'FormattedName' $formatted
+    if ($ec.Length -gt 0) { $o['EntityCode']    = $ec }
+    if ($et.Length -gt 0) { $o['EntityType']    = $et }
+    if ($lo.Length -gt 0) { $o['LastOrOrgName'] = $lo }
+    if ($fi.Length -gt 0) { $o['FirstName']     = $fi }
+    if ($mi.Length -gt 0) { $o['MiddleName']    = $mi }
+    if ($pr.Length -gt 0) { $o['NamePrefix']    = $pr }
+    if ($su.Length -gt 0) { $o['NameSuffix']    = $su }
+    if ($iq.Length -gt 0) { $o['IdQualifier']   = $iq }
+    if ($id.Length -gt 0) { $o['Id']            = $id }
+
+    $formatted = if ($et -eq '2' -or $fi.Length -eq 0) {
+        $lo
+    } else {
+        $fn = "$lo, $fi"
+        if ($mi.Length -gt 0) { $fn = "$fn $mi" }
+        if ($su.Length -gt 0) { $fn = "$fn $su" }
+        $fn
+    }
+    if ($formatted.Length -gt 0) { $o['FormattedName'] = $formatted }
 
     return $o
 }
@@ -61,9 +74,10 @@ function Apply-X12N3Sparse {
         [System.Collections.Specialized.OrderedDictionary]$Target,
         [string[]]$Parts
     )
-    if ($null -eq $Target) { return }
-    Set-SparseProp $Target 'Address1' (Get-X12Element $Parts 1)
-    Set-SparseProp $Target 'Address2' (Get-X12Element $Parts 2)
+    if ($null -eq $Target -or $null -eq $Parts) { return }
+    $plen = $Parts.Length
+    if ($plen -gt 1) { $a1 = $Parts[1].Trim(); if ($a1.Length -gt 0) { $Target['Address1'] = $a1 } }
+    if ($plen -gt 2) { $a2 = $Parts[2].Trim(); if ($a2.Length -gt 0) { $Target['Address2'] = $a2 } }
 }
 
 function Apply-X12N4Sparse {
@@ -71,24 +85,26 @@ function Apply-X12N4Sparse {
         [System.Collections.Specialized.OrderedDictionary]$Target,
         [string[]]$Parts
     )
-    if ($null -eq $Target) { return }
-    Set-SparseProp $Target 'City'               (Get-X12Element $Parts 1)
-    Set-SparseProp $Target 'State'              (Get-X12Element $Parts 2)
-    Set-SparseProp $Target 'Zip'                (Get-X12Element $Parts 3)
-    Set-SparseProp $Target 'CountryCode'        (Get-X12Element $Parts 4)
-    Set-SparseProp $Target 'CountrySubdivision' (Get-X12Element $Parts 7)
+    if ($null -eq $Target -or $null -eq $Parts) { return }
+    $plen = $Parts.Length
+    if ($plen -gt 1) { $v = $Parts[1].Trim(); if ($v.Length -gt 0) { $Target['City']               = $v } }
+    if ($plen -gt 2) { $v = $Parts[2].Trim(); if ($v.Length -gt 0) { $Target['State']              = $v } }
+    if ($plen -gt 3) { $v = $Parts[3].Trim(); if ($v.Length -gt 0) { $Target['Zip']                = $v } }
+    if ($plen -gt 4) { $v = $Parts[4].Trim(); if ($v.Length -gt 0) { $Target['CountryCode']        = $v } }
+    if ($plen -gt 7) { $v = $Parts[7].Trim(); if ($v.Length -gt 0) { $Target['CountrySubdivision'] = $v } }
 }
 
 function Parse-X12PerSparse {
     param([string[]]$Parts)
+    $plen = if ($null -ne $Parts) { $Parts.Length } else { 0 }
     $o = [ordered]@{}
-    Set-SparseProp $o 'ContactFunction' (Get-X12Element $Parts 1)
-    Set-SparseProp $o 'ContactName'     (Get-X12Element $Parts 2)
+    if ($plen -gt 1) { $v = $Parts[1].Trim(); if ($v.Length -gt 0) { $o['ContactFunction'] = $v } }
+    if ($plen -gt 2) { $v = $Parts[2].Trim(); if ($v.Length -gt 0) { $o['ContactName']     = $v } }
     $comms = [System.Collections.Generic.List[object]]::new()
-    foreach ($pair in @(@(3,4), @(5,6), @(7,8))) {
-        $q = Get-X12Element $Parts $pair[0]
-        $v = Get-X12Element $Parts $pair[1]
-        if ($q -or $v) {
+    for ($ci = 3; $ci -le 7; $ci += 2) {
+        $q = if ($plen -gt $ci) { $Parts[$ci].Trim() } else { '' }
+        $v = if ($plen -gt ($ci + 1)) { $Parts[$ci + 1].Trim() } else { '' }
+        if ($q.Length -gt 0 -or $v.Length -gt 0) {
             $comms.Add([ordered]@{ Qualifier = $q; Number = $v })
         }
     }
@@ -98,60 +114,72 @@ function Parse-X12PerSparse {
 
 function Parse-X12RefSparse {
     param([string[]]$Parts)
-    $q = Get-X12Element $Parts 1
-    $v = Get-X12Element $Parts 2
+    $plen = if ($null -ne $Parts) { $Parts.Length } else { 0 }
+    $q = if ($plen -gt 1) { $Parts[1].Trim() } else { '' }
+    $v = if ($plen -gt 2) { $Parts[2].Trim() } else { '' }
     $o = [ordered]@{
         Qualifier = $q
-        Label     = (Get-X12RefLabel $q)
+        Label     = $(if ($script:X12RefQualifierMap.ContainsKey($q)) { $script:X12RefQualifierMap[$q] } else { $q })
         Value     = $v
     }
-    Set-SparseProp $o 'Description' (Get-X12Element $Parts 3)
+    if ($plen -gt 3) { $d = $Parts[3].Trim(); if ($d.Length -gt 0) { $o['Description'] = $d } }
     return $o
 }
 
 function Parse-X12DtpSparse {
     param([string[]]$Parts)
-    $q = Get-X12Element $Parts 1
-    $f = Get-X12Element $Parts 2
-    $v = Get-X12Element $Parts 3
+    $plen = if ($null -ne $Parts) { $Parts.Length } else { 0 }
+    $q = if ($plen -gt 1) { $Parts[1].Trim() } else { '' }
+    $f = if ($plen -gt 2) { $Parts[2].Trim() } else { '' }
+    $v = if ($plen -gt 3) { $Parts[3].Trim() } else { '' }
+    $fmt = if ($v.Length -eq 8) { "$($v.Substring(4,2))/$($v.Substring(6,2))/$($v.Substring(0,4))" } else { (ConvertFrom-X12Date -Value $v) }
     return [ordered]@{
         Qualifier = $q
-        Label     = (Get-X12DtpLabel $q)
+        Label     = $(if ($script:X12DtpQualifierMap.ContainsKey($q)) { $script:X12DtpQualifierMap[$q] } else { $q })
         Format    = $f
         RawValue  = $v
-        Formatted = (ConvertFrom-X12Date -Value $v)
+        Formatted = $fmt
     }
 }
 
 function Parse-X12AmtSparse {
     param([string[]]$Parts)
-    $q = Get-X12Element $Parts 1
-    $v = Get-X12Element $Parts 2
+    $plen = if ($null -ne $Parts) { $Parts.Length } else { 0 }
+    $q = if ($plen -gt 1) { $Parts[1].Trim() } else { '' }
+    $v = if ($plen -gt 2) { $Parts[2].Trim() } else { '' }
+    $amt = [decimal]0
+    if ($v.Length -gt 0) { [void][decimal]::TryParse($v, [System.Globalization.NumberStyles]::Float, [System.Globalization.CultureInfo]::InvariantCulture, [ref]$amt) }
     return [ordered]@{
         Qualifier = $q
-        Label     = (Get-X12AmtLabel $q)
-        Amount    = (ConvertFrom-X12Decimal $v)
+        Label     = $(if ($script:X12AmtQualifierMap.ContainsKey($q)) { $script:X12AmtQualifierMap[$q] } else { $q })
+        Amount    = $amt
         RawAmount = $v
     }
 }
 
 function Parse-X12CasSparse {
     param([string[]]$Parts)
-    $grp = Get-X12Element $Parts 1
+    $plen = if ($null -ne $Parts) { $Parts.Length } else { 0 }
+    $grp  = if ($plen -gt 1) { $Parts[1].Trim() } else { '' }
+    $gLbl = if ($script:X12CasGroupMap.ContainsKey($grp)) { $script:X12CasGroupMap[$grp] } else { $grp }
+    $invC = [System.Globalization.CultureInfo]::InvariantCulture
+    $nSty = [System.Globalization.NumberStyles]::Float
     $items = [System.Collections.Generic.List[object]]::new()
     # CAS carries up to 6 (Reason, Amount, Quantity) triplets: (2,3,4), (5,6,7), (8,9,10), (11,12,13), (14,15,16), (17,18,19)
-    for ($idx = 2; $idx -lt $Parts.Length; $idx += 3) {
-        $reason = Get-X12Element $Parts $idx
-        $amtRaw = Get-X12Element $Parts ($idx + 1)
-        $qtyRaw = Get-X12Element $Parts ($idx + 2)
-        if ([string]::IsNullOrWhiteSpace($reason) -and [string]::IsNullOrWhiteSpace($amtRaw)) { continue }
+    for ($idx = 2; $idx -lt $plen; $idx += 3) {
+        $reason = $Parts[$idx].Trim()
+        $amtRaw = if (($idx + 1) -lt $plen) { $Parts[$idx + 1].Trim() } else { '' }
+        $qtyRaw = if (($idx + 2) -lt $plen) { $Parts[$idx + 2].Trim() } else { '' }
+        if ($reason.Length -eq 0 -and $amtRaw.Length -eq 0) { continue }
+        $amt = [decimal]0
+        if ($amtRaw.Length -gt 0) { [void][decimal]::TryParse($amtRaw, $nSty, $invC, [ref]$amt) }
         $adj = [ordered]@{
             GroupCode  = $grp
-            GroupLabel = (Get-X12CasGroupLabel $grp)
+            GroupLabel = $gLbl
             ReasonCode = $reason
-            Amount     = (ConvertFrom-X12Decimal $amtRaw)
+            Amount     = $amt
         }
-        Set-SparseProp $adj 'Quantity' $qtyRaw
+        if ($qtyRaw.Length -gt 0) { $adj['Quantity'] = $qtyRaw }
         $items.Add($adj)
     }
     return $items.ToArray()
