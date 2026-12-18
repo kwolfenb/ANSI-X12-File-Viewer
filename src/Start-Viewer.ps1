@@ -53,7 +53,7 @@ try {
 }
 
 # Load core engine & UI modules in dependency order
-$srcDir = Join-Path $PSScriptRoot 'src'
+$srcDir = $PSScriptRoot
 . (Join-Path $srcDir 'X12.Core.ps1')
 . (Join-Path $srcDir 'X12.Cache.ps1')
 . (Join-Path $srcDir 'X12.837P.ps1')

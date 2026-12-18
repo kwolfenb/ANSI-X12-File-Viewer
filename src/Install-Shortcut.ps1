@@ -24,12 +24,13 @@ param(
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 
-$appDir      = $PSScriptRoot
-$startScript = Join-Path $appDir 'Start-Viewer.ps1'
+$srcDir      = $PSScriptRoot
+$appDir      = Split-Path -Parent $srcDir
+$startScript = Join-Path $srcDir 'Start-Viewer.ps1'
 $icoPath     = Join-Path $appDir 'assets\app.ico'
 
 if (-not (Test-Path -LiteralPath $startScript)) {
-    $errMsg = "Could not find Start-Viewer.ps1 in:`r`n$appDir`r`n`r`nPlease run Install-Shortcut.cmd from inside the application folder."
+    $errMsg = "Could not find src\Start-Viewer.ps1 in:`r`n$appDir`r`n`r`nPlease run Install-Shortcut.cmd from inside the application folder."
     if (-not $Quiet) {
         Add-Type -AssemblyName System.Windows.Forms
         [System.Windows.Forms.MessageBox]::Show(

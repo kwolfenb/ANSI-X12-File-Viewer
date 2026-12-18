@@ -89,18 +89,21 @@ $symDown   = [string][char]0x25BC
 $symPopOut = [string][char]0x2197
 $symPopIn  = [string][char]0x2199
 
+$repoRoot = Split-Path -Parent $PSScriptRoot
+
 # 1. Syntax check all PS1 scripts
 Write-Host "`n=== 1. PowerShell 5.1 Syntax Parse Check ===" -ForegroundColor Cyan
 $scriptsToCheck = @(
-    (Join-Path $PSScriptRoot 'src\X12.Core.ps1'),
-    (Join-Path $PSScriptRoot 'src\X12.Cache.ps1'),
-    (Join-Path $PSScriptRoot 'src\X12.837P.ps1'),
-    (Join-Path $PSScriptRoot 'src\X12.835.ps1'),
-    (Join-Path $PSScriptRoot 'src\UI.Cms1500Form.ps1'),
-    (Join-Path $PSScriptRoot 'src\UI.EobForm.ps1'),
-    (Join-Path $PSScriptRoot 'src\UI.ViewsAndAsync.ps1'),
-    (Join-Path $PSScriptRoot 'src\UI.MainForm.ps1'),
-    (Join-Path $PSScriptRoot 'Start-Viewer.ps1')
+    (Join-Path $repoRoot 'src\X12.Core.ps1'),
+    (Join-Path $repoRoot 'src\X12.Cache.ps1'),
+    (Join-Path $repoRoot 'src\X12.837P.ps1'),
+    (Join-Path $repoRoot 'src\X12.835.ps1'),
+    (Join-Path $repoRoot 'src\UI.Cms1500Form.ps1'),
+    (Join-Path $repoRoot 'src\UI.EobForm.ps1'),
+    (Join-Path $repoRoot 'src\UI.ViewsAndAsync.ps1'),
+    (Join-Path $repoRoot 'src\UI.MainForm.ps1'),
+    (Join-Path $repoRoot 'src\Start-Viewer.ps1'),
+    (Join-Path $repoRoot 'src\Install-Shortcut.ps1')
 )
 foreach ($sc in $scriptsToCheck) {
     $tokens = $null
@@ -111,14 +114,14 @@ foreach ($sc in $scriptsToCheck) {
 }
 
 # Load modules in exact Start-Viewer.ps1 order
-. (Join-Path $PSScriptRoot 'src\X12.Core.ps1')
-. (Join-Path $PSScriptRoot 'src\X12.Cache.ps1')
-. (Join-Path $PSScriptRoot 'src\X12.837P.ps1')
-. (Join-Path $PSScriptRoot 'src\X12.835.ps1')
-. (Join-Path $PSScriptRoot 'src\UI.Cms1500Form.ps1')
-. (Join-Path $PSScriptRoot 'src\UI.EobForm.ps1')
-. (Join-Path $PSScriptRoot 'src\UI.ViewsAndAsync.ps1')
-. (Join-Path $PSScriptRoot 'src\UI.MainForm.ps1')
+. (Join-Path $repoRoot 'src\X12.Core.ps1')
+. (Join-Path $repoRoot 'src\X12.Cache.ps1')
+. (Join-Path $repoRoot 'src\X12.837P.ps1')
+. (Join-Path $repoRoot 'src\X12.835.ps1')
+. (Join-Path $repoRoot 'src\UI.Cms1500Form.ps1')
+. (Join-Path $repoRoot 'src\UI.EobForm.ps1')
+. (Join-Path $repoRoot 'src\UI.ViewsAndAsync.ps1')
+. (Join-Path $repoRoot 'src\UI.MainForm.ps1')
 
 $tempCache = Join-Path ([System.IO.Path]::GetTempPath()) ("837_835_ui_test_" + [Guid]::NewGuid().ToString('N').Substring(0, 8))
 New-Item -ItemType Directory -Path $tempCache -Force | Out-Null
@@ -145,7 +148,7 @@ try {
 
     # 3. Multi-file import into isolated cache (3x 837P + 1x 835 with PLB for Tab 2 verification)
     Write-Host "`n=== 3. Multi-File Import & 837P 14-Column Grid Verification ===" -ForegroundColor Cyan
-    $deidDir = Join-Path $PSScriptRoot 'test-files\deid'
+    $deidDir = Join-Path $repoRoot 'test-files\deid'
     $testImportFiles = @(
         (Join-Path $deidDir '837P_G_test_DEID.clm'),
         (Join-Path $deidDir '837P_G_test2_DEID.837'),

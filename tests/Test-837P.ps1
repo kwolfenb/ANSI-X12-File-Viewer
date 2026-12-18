@@ -32,8 +32,8 @@ param(
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 
-# Resolve script base directory safely
-$scriptRoot = if ($PSScriptRoot) { $PSScriptRoot } else { (Get-Location).ProviderPath }
+# Resolve repo root directory safely (script lives in tests\)
+$scriptRoot = if ($PSScriptRoot) { Split-Path -Parent $PSScriptRoot } else { (Get-Location).ProviderPath }
 . (Join-Path $scriptRoot 'src\X12.Core.ps1')
 . (Join-Path $scriptRoot 'src\X12.Cache.ps1')
 . (Join-Path $scriptRoot 'src\X12.837P.ps1')

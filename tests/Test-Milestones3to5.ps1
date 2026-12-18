@@ -24,7 +24,7 @@ if ([System.Threading.Thread]::CurrentThread.ApartmentState -ne [System.Threadin
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 
-$scriptRoot = if ($PSScriptRoot) { $PSScriptRoot } else { (Get-Location).ProviderPath }
+$scriptRoot = if ($PSScriptRoot) { Split-Path -Parent $PSScriptRoot } else { (Get-Location).ProviderPath }
 $srcDir     = Join-Path $scriptRoot 'src'
 $deidDir    = Join-Path $scriptRoot 'test-files\deid'
 
@@ -125,7 +125,7 @@ $orderedModules = @(
     (Join-Path $srcDir 'UI.ViewsAndAsync.ps1'),
     (Join-Path $srcDir 'UI.MainForm.ps1')
 )
-$allScriptsToScan = @($orderedModules) + @((Join-Path $scriptRoot 'Start-Viewer.ps1'))
+$allScriptsToScan = @($orderedModules) + @((Join-Path $srcDir 'Start-Viewer.ps1'), (Join-Path $srcDir 'Install-Shortcut.ps1'))
 
 # 1.1 Syntax-check all 7 modules + Start-Viewer.ps1
 foreach ($sc in $allScriptsToScan) {

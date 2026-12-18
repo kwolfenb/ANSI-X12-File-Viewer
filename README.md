@@ -29,29 +29,31 @@ Built in **100% pure Windows PowerShell 5.1 + Windows Forms + built-in .NET Fram
 You can also launch directly via `Launch-Viewer.cmd` or PowerShell:
 
 ```powershell
-.\Start-Viewer.ps1
+.\src\Start-Viewer.ps1
 ```
 
 Or pass one or more file or folder paths directly:
 
 ```powershell
-.\Start-Viewer.ps1 "C:\path\to\file1.837" "C:\path\to\file2.835"
+.\src\Start-Viewer.ps1 "C:\path\to\file1.837" "C:\path\to\file2.835"
 ```
 
 ## Project Structure
 
-- `Install-Shortcut.cmd` / `Install-Shortcut.ps1` — One-click Desktop shortcut creator & script unblocker (no admin rights)
-- `Launch-Viewer.cmd` / `Start-Viewer.ps1` — STA-mode desktop launcher
-- `assets/app.ico` — Multi-resolution application icon for Desktop shortcut, Taskbar, and window title bar
-- `src/X12.Core.ps1` — Delimiter detection, streaming segment reader, envelope validation, and X12 code lookups
-- `src/X12.Cache.ps1` — Local GZip index/segment cache and unified in-memory session store
-- `src/X12.837P.ps1` — Two-tier 837P indexer (Tier 1) and on-demand full claim parser (Tier 2)
-- `src/X12.835.ps1` — Two-tier 835 ERA indexer, financial reconciliation, and claim/check detail parser
-- `src/UI.MainForm.ps1` — Tabbed WinForms claim & remittance browser
-- `src/UI.ViewsAndAsync.ps1` — Fast `.NET Array::Sort`, RunspacePool async import/restore, Check View, and File Views
-- `src/UI.Cms1500Form.ps1` — Paper-layout CMS-1500 claim view
-- `src/UI.EobForm.ps1` — Remittance / EOB detail view
-- `Test-837P.ps1`, `Test-835.ps1`, `Test-UI.ps1`, `Test-Milestones3to5.ps1` — Automated verification suites (require de-identified test files placed locally under `test-files/deid/`, which is excluded from Git)
+- `Launch-Viewer.cmd` — Launches the viewer directly (supports dragging & dropping EDI files onto it)
+- `Install-Shortcut.cmd` — One-click Desktop shortcut creator & script unblocker (no admin rights)
+- `assets/` — Multi-resolution `app.ico` and header `app-icon.png`
+- `src/` — Application source scripts:
+  - `Start-Viewer.ps1` / `Install-Shortcut.ps1` — STA-mode desktop launcher & shortcut setup script
+  - `X12.Core.ps1` — Delimiter detection, streaming segment reader, envelope validation, and X12 code lookups
+  - `X12.Cache.ps1` — Local GZip index/segment cache and unified in-memory session store
+  - `X12.837P.ps1` — Two-tier 837P indexer (Tier 1) and on-demand full claim parser (Tier 2)
+  - `X12.835.ps1` — Two-tier 835 ERA indexer, financial reconciliation, and claim/check detail parser
+  - `UI.MainForm.ps1` — Tabbed WinForms claim & remittance browser
+  - `UI.ViewsAndAsync.ps1` — Fast `.NET Array::Sort`, RunspacePool async import/restore, Check View, and File Views
+  - `UI.Cms1500Form.ps1` — Paper-layout CMS-1500 claim view
+  - `UI.EobForm.ps1` — Remittance / EOB detail view
+- `tests/` — Automated verification suites (`Test-837P.ps1`, `Test-835.ps1`, `Test-UI.ps1`, `Test-Milestones3to5.ps1`; require de-identified test files placed locally under `test-files/deid/`, which is excluded from Git)
 
 ## Privacy Note
 
